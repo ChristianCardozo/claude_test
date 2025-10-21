@@ -36,15 +36,32 @@ PHONE_MAPPING = {
 }
 
 
-def load_dictionary(dict_file: str = '/usr/share/dict/words') -> Set[str]:
+def load_dictionary(dict_file: str = '/usr/share/dict/words', min_length: int = 2, debug: bool = False) -> Set[str]:
     """Load a dictionary of valid English words."""
     try:
         with open(dict_file, 'r') as f:
-            words = set(word.strip().lower() for word in f)
-        return words
+            # Filter: only alphabetic words, minimum length, lowercase
+            words = set()
+            for word in f:
+                word = word.strip().lower()
+                # Only include words that are purely alphabetic and meet minimum length
+                if word.isalpha() and len(word) >= min_length:
+                    words.add(word)
+
+            if debug:
+                print(f"[DEBUG] Loaded {len(words)} words from {dict_file}")
+                # Show some sample words that could match "228"
+                sample = [w for w in sorted(words) if len(w) == 3][:20]
+                print(f"[DEBUG] Sample 3-letter words: {', '.join(sample)}")
+
+            return words
     except FileNotFoundError:
+        if debug:
+            print(f"[DEBUG] Dictionary file {dict_file} not found, using fallback")
         # Return a basic set if dictionary file not found
-        return set(['hello', 'world', 'the', 'test', 'good', 'bad', 'cat', 'dog'])
+        fallback = set(['hello', 'world', 'the', 'test', 'good', 'bad', 'cat', 'dog', 'a', 'i', 'be', 'to', 'in', 'it', 'of', 'on', 'at', 'bat'])
+        # Filter by minimum length
+        return set(w for w in fallback if len(w) >= min_length)
 
 
 def number_to_letters(number: str) -> List[str]:
@@ -116,14 +133,41 @@ def find_word_segmentations(number: str, dictionary: Set[str], max_results: int 
 
 def main():
     """Main function to run the converter."""
-    if len(sys.argv) < 2:
-        print("Usage: python number_to_words.py <number_sequence> [--all-combinations]")
-        print("\nExample: python number_to_words.py 4355")
-        print("         python number_to_words.py 43556 --all-combinations")
+    if len(sys.argv) < 2 or '--help' in sys.argv:
+        print("Usage: python number_to_words.py <number_sequence> [options]")
+        print("\nOptions:")
+        print("  --all-combinations    Show all possible letter combinations")
+        print("  --debug               Show debug information")
+        print("  --min-length N        Minimum word length (default: 2)")
+        print("  --max-results N       Maximum results to show (default: 20)")
+        print("\nExample: python number_to_words.py 228")
+        print("         python number_to_words.py 228 --debug")
+        print("         python number_to_words.py 2284663 --min-length 3")
         sys.exit(1)
 
     number_sequence = sys.argv[1]
     show_all_combinations = '--all-combinations' in sys.argv
+    debug = '--debug' in sys.argv
+
+    # Parse min-length option
+    min_length = 2
+    if '--min-length' in sys.argv:
+        try:
+            idx = sys.argv.index('--min-length')
+            min_length = int(sys.argv[idx + 1])
+        except (IndexError, ValueError):
+            print("Error: --min-length requires a number")
+            sys.exit(1)
+
+    # Parse max-results option
+    max_results = 20
+    if '--max-results' in sys.argv:
+        try:
+            idx = sys.argv.index('--max-results')
+            max_results = int(sys.argv[idx + 1])
+        except (IndexError, ValueError):
+            print("Error: --max-results requires a number")
+            sys.exit(1)
 
     # Validate input
     if not all(c.isdigit() for c in number_sequence):
@@ -131,7 +175,8 @@ def main():
         sys.exit(1)
 
     print(f"Input number sequence: {number_sequence}")
-    print(f"Phone pad mapping: {PHONE_MAPPING}")
+    if debug:
+        print(f"Phone pad mapping: {PHONE_MAPPING}")
     print()
 
     # Show all possible letter combinations
@@ -148,11 +193,11 @@ def main():
 
     # Try to find valid word segmentations
     print("Attempting to find valid word segmentations...")
-    dictionary = load_dictionary()
-    print(f"Loaded dictionary with {len(dictionary)} words")
+    dictionary = load_dictionary(min_length=min_length, debug=debug)
+    print(f"Loaded dictionary with {len(dictionary)} words (min length: {min_length})")
     print()
 
-    segmentations = find_word_segmentations(number_sequence, dictionary, max_results=20)
+    segmentations = find_word_segmentations(number_sequence, dictionary, max_results=max_results)
 
     if segmentations:
         print(f"Found {len(segmentations)} valid word segmentation(s):")
@@ -160,7 +205,11 @@ def main():
             print(f"  {i}. {' '.join(seg)}")
     else:
         print("No valid word segmentations found.")
-        print("\nTrying to show some possible combinations:")
+        print("\nPossible reasons:")
+        print("  - The number sequence doesn't form any valid words")
+        print("  - Try using --min-length 1 to allow single letters")
+        print("  - Try using --debug to see what's in the dictionary")
+        print("\nSome possible combinations:")
         combinations = number_to_letters(number_sequence)
         print(f"  Sample combinations: {', '.join(combinations[:10])}")
 
